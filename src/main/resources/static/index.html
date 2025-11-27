@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <title>Todo 관리 - Spring Boot API 테스트</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .card {
+            background: #ffffff;
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+
+        .row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .row label {
+            flex: 0 0 80px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        .row input, .row textarea {
+            flex: 1;
+            padding: 6px 8px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            font-size: 14px;
+        }
+
+        button {
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button.primary {
+            background: #2563eb;
+            color: white;
+        }
+
+        button.danger {
+            background: #dc2626;
+            color: white;
+        }
+
+        button.secondary {
+            background: #6b7280;
+            color: white;
+        }
+
+        button.small {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+        }
+
+        th, td {
+            border-bottom: 1px solid #e5e7eb;
+            padding: 8px;
+            font-size: 14px;
+        }
+
+        th {
+            background: #f3f4f6;
+            text-align: left;
+        }
+
+        tr.completed td {
+            text-decoration: line-through;
+            color: #9ca3af;
+        }
+
+        #message {
+            margin-top: 8px;
+            font-size: 14px;
+        }
+
+        #message.success {
+            color: #16a34a;
+        }
+
+        #message.error {
+            color: #dc2626;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 999px;
+            font-size: 11px;
+            color: white;
+        }
+
+        .badge.completed {
+            background: #16a34a;
+        }
+
+        .badge.pending {
+            background: #f59e0b;
+        }
+    </style>
+</head>
+<body>
+<h1>Todo 관리 (Spring Boot 백엔드 연동)</h1>
+
+<div class="card">
+    <h2>새 Todo 추가</h2>
+    <form id="create-form">
+        <div class="row">
+            <label for="title">제목</label>
+            <input id="title" name="title" placeholder="예: 과제하기" required />
+        </div>
+        <div class="row">
+            <label for="description">설명</label>
+            <textarea id="description" name="description" rows="2"
+                      placeholder="예: 스프링 부트 과제 마무리하기"></textarea>
+        </div>
+        <button class="primary" type="submit">추가하기</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Todo 목록</h2>
+    <div style="display:flex; gap:8px; margin-bottom:8px;">
+        <button class="secondary" id="reload-btn">새로고침</button>
+        <button class="danger" id="delete-all-btn">전체 삭제</button>
+    </div>
+
+    <table>
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>제목</th>
+            <th>설명</th>
+            <th>상태</th>
+            <th>생성시간</th>
+            <th>액션</th>
+        </tr>
+        </thead>
+        <tbody id="todo-tbody">
+        <!-- 여기에 JS로 목록 렌더링 -->
+        </tbody>
+    </table>
+
+    <div id="message"></div>
+</div>
+
+<script>
+    const API_BASE = '/api/todos';
+
+    const tbody = document.getElementById('todo-tbody');
+    const messageEl = document.getElementById('message');
+    const createForm = document.getElementById('create-form');
+    const reloadBtn = document.getElementById('reload-btn');
+    const deleteAllBtn = document.getElementById('delete-all-btn');
+
+    function showMessage(text, type = 'success') {
+        messageEl.textContent = text;
+        messageEl.className = '';
+        if (text) {
+            messageEl.classList.add(type === 'error' ? 'error' : 'success');
+        }
+    }
+
+    function renderTodos(todos) {
+        tbody.innerHTML = '';
+        if (!todos || todos.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6;
+            td.textContent = '등록된 Todo가 없습니다.';
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+
+        todos.forEach(todo => {
+            const tr = document.createElement('tr');
+            if (todo.completed) {
+                tr.classList.add('completed');
+            }
+
+            const idTd = document.createElement('td');
+            idTd.textContent = todo.id;
+
+            const titleTd = document.createElement('td');
+            titleTd.textContent = todo.title;
+
+            const descTd = document.createElement('td');
+            descTd.textContent = todo.description || '';
+
+            const statusTd = document.createElement('td');
+            const badge = document.createElement('span');
+            badge.classList.add('badge');
+            if (todo.completed) {
+                badge.classList.add('completed');
+                badge.textContent = '완료';
+            } else {
+                badge.classList.add('pending');
+                badge.textContent = '진행중';
+            }
+            statusTd.appendChild(badge);
+
+            const createdTd = document.createElement('td');
+            createdTd.textContent = todo.createdAt ? todo.createdAt.replace('T', ' ').substring(0, 19) : '';
+
+            const actionsTd = document.createElement('td');
+
+            const completeBtn = document.createElement('button');
+            completeBtn.textContent = '완료';
+            completeBtn.classList.add('small', 'primary');
+            completeBtn.disabled = todo.completed;
+            completeBtn.onclick = () => completeTodo(todo.id);
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = '삭제';
+            deleteBtn.classList.add('small', 'danger');
+            deleteBtn.style.marginLeft = '4px';
+            deleteBtn.onclick = () => deleteTodo(todo.id);
+
+            actionsTd.appendChild(completeBtn);
+            actionsTd.appendChild(deleteBtn);
+
+            tr.appendChild(idTd);
+            tr.appendChild(titleTd);
+            tr.appendChild(descTd);
+            tr.appendChild(statusTd);
+            tr.appendChild(createdTd);
+            tr.appendChild(actionsTd);
+
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function loadTodos() {
+        showMessage('로딩 중...', 'success');
+        try {
+            const res = await fetch(API_BASE);
+            const json = await res.json();
+
+            if (!res.ok || json.status !== 'success') {
+                throw new Error(json.message || '불러오기 실패');
+            }
+
+            renderTodos(json.data);
+            showMessage('Todo 목록을 불러왔습니다.', 'success');
+        } catch (err) {
+            console.error(err);
+            showMessage('목록 조회 실패: ' + err.message, 'error');
+        }
+    }
+
+    async function createTodo(event) {
+        event.preventDefault();
+        const title = document.getElementById('title').value.trim();
+        const description = document.getElementById('description').value.trim();
+
+        if (!title) {
+            showMessage('제목을 입력하세요.', 'error');
+            return;
+        }
+
+        try {
+            const res = await fetch(API_BASE, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ title, description })
+            });
+
+            const json = await res.json();
+
+            if (!res.ok || json.status !== 'success') {
+                throw new Error(json.message || '생성 실패');
+            }
+
+            showMessage('Todo가 추가되었습니다.', 'success');
+            createForm.reset();
+            await loadTodos();
+        } catch (err) {
+            console.error(err);
+            showMessage('추가 실패: ' + err.message, 'error');
+        }
+    }
+
+    async function completeTodo(id) {
+        if (!confirm(`ID ${id} Todo를 완료 처리할까요?`)) return;
+
+        try {
+            const res = await fetch(`${API_BASE}/${id}/complete`, {
+                method: 'PUT'
+            });
+            const json = await res.json();
+
+            if (!res.ok || json.status !== 'success') {
+                throw new Error(json.message || '완료 실패');
+            }
+
+            showMessage(`ID ${id} Todo가 완료 처리되었습니다.`, 'success');
+            await loadTodos();
+        } catch (err) {
+            console.error(err);
+            showMessage('완료 처리 실패: ' + err.message, 'error');
+        }
+    }
+
+    async function deleteTodo(id) {
+        if (!confirm(`ID ${id} Todo를 삭제할까요?`)) return;
+
+        try {
+            const res = await fetch(`${API_BASE}/${id}`, {
+                method: 'DELETE'
+            });
+            const json = await res.json();
+
+            if (!res.ok || json.status !== 'success') {
+                throw new Error(json.message || '삭제 실패');
+            }
+
+            showMessage(`ID ${id} Todo가 삭제되었습니다.`, 'success');
+            await loadTodos();
+        } catch (err) {
+            console.error(err);
+            showMessage('삭제 실패: ' + err.message, 'error');
+        }
+    }
+
+    async function deleteAllTodos() {
+        if (!confirm('정말 모든 Todo를 삭제할까요?')) return;
+
+        try {
+            const res = await fetch(API_BASE, {
+                method: 'DELETE'
+            });
+            const json = await res.json();
+
+            if (!res.ok || json.status !== 'success') {
+                throw new Error(json.message || '전체 삭제 실패');
+            }
+
+            showMessage('모든 Todo가 삭제되었습니다.', 'success');
+            await loadTodos();
+        } catch (err) {
+            console.error(err);
+            showMessage('전체 삭제 실패: ' + err.message, 'error');
+        }
+    }
+
+    createForm.addEventListener('submit', createTodo);
+    reloadBtn.addEventListener('click', loadTodos);
+    deleteAllBtn.addEventListener('click', deleteAllTodos);
+
+    // 페이지 처음 로딩될 때 자동으로 목록 불러오기
+    loadTodos();
+</script>
+</body>
+</html>
